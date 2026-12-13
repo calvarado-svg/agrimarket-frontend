@@ -17,47 +17,62 @@ const roleLabel = {
 function Shell({ children }) {
   const { user, token, logout } = useAuth();
   const location = useLocation();
-  const [pendingCount, setPendingCount] = useState(0);
+  const [attentionCount, setAttentionCount] = useState(0);
 
   useEffect(() => {
     if (!user || !token) {
-      setPendingCount(0);
+      setAttentionCount(0);
       return undefined;
     }
 
     let cancelled = false;
 
-    async function refreshPending() {
+    async function refreshAttention() {
       try {
-        const items = await api("/api/me/requests", { token });
-        if (!cancelled) {
-          const count =
+        const [items, unread] = await Promise.all([
+          api("/api/me/requests", { token, timeoutMs: 12000 }),
+          api("/api/me/chat-unread", { token, timeoutMs: 10000 }).catch(() => ({
+            byRequest: {},
+          })),
+        ]);
+        if (cancelled) return;
+
+        // Contar solicitudes distintas que requieren atención
+        // (no sumar pendiente + chat del mismo pedido)
+        const ids = new Set();
+        for (const r of items) {
+          const status = r.status === "accepted" ? "pending_delivery" : r.status;
+          const needsAction =
             user.role === "producer"
-              ? items.filter((r) => r.status === "pending").length
-              : items.filter((r) =>
-                  ["pending_delivery", "shipped", "accepted"].includes(r.status)
-                ).length;
-          setPendingCount(count);
+              ? status === "pending"
+              : ["pending_delivery", "shipped"].includes(status);
+          if (needsAction) ids.add(r.id);
         }
+        for (const id of Object.keys(unread.byRequest || {})) {
+          ids.add(Number(id));
+        }
+        setAttentionCount(ids.size);
       } catch {
-        if (!cancelled) setPendingCount(0);
+        if (!cancelled) setAttentionCount(0);
       }
     }
 
-    refreshPending();
-    const timer = window.setInterval(refreshPending, 12000);
-    window.addEventListener("focus", refreshPending);
-    window.addEventListener("agrimarket:requests-changed", refreshPending);
+    refreshAttention();
+    const timer = window.setInterval(refreshAttention, 12000);
+    window.addEventListener("focus", refreshAttention);
+    window.addEventListener("agrimarket:requests-changed", refreshAttention);
+    window.addEventListener("agrimarket:chat-changed", refreshAttention);
 
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      window.removeEventListener("focus", refreshPending);
-      window.removeEventListener("agrimarket:requests-changed", refreshPending);
+      window.removeEventListener("focus", refreshAttention);
+      window.removeEventListener("agrimarket:requests-changed", refreshAttention);
+      window.removeEventListener("agrimarket:chat-changed", refreshAttention);
     };
   }, [user, token, location.pathname]);
 
-  const badgeLabel = pendingCount > 9 ? "9+" : String(pendingCount);
+  const badgeLabel = attentionCount > 9 ? "9+" : String(attentionCount);
 
   return (
     <div className="app">
@@ -71,8 +86,11 @@ function Shell({ children }) {
           {user && (
             <Link to="/solicitudes" className="nav-with-badge">
               Solicitudes
-              {pendingCount > 0 && (
-                <span className="notif-badge" aria-label={`${pendingCount} pendientes`}>
+              {attentionCount > 0 && (
+                <span
+                  className="notif-badge"
+                  aria-label={`${attentionCount} solicitudes por atender`}
+                >
                   {badgeLabel}
                 </span>
               )}

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import ComingSoonChat from "../ComingSoonChat";
 import EmptyState from "../EmptyState";
+import RequestChat from "../RequestChat";
 import { useToast } from "../toast";
 import { usePageTitle } from "../usePageTitle";
 
@@ -27,25 +27,50 @@ export default function Requests() {
   const { user, token } = useAuth();
   const toast = useToast();
   const [items, setItems] = useState([]);
+  const [unreadByRequest, setUnreadByRequest] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [chatRequest, setChatRequest] = useState(null);
 
+  async function loadUnread() {
+    if (!token) return;
+    try {
+      const data = await api("/api/me/chat-unread", { token, timeoutMs: 10000 });
+      setUnreadByRequest(data.byRequest || {});
+    } catch {
+      // No bloquear la lista de solicitudes si falla el contador de chat
+    }
+  }
+
   async function load() {
+    if (!token) {
+      setLoading(false);
+      setError("Sesión no disponible. Vuelve a iniciar sesión.");
+      return;
+    }
     setLoading(true);
     try {
-      setItems(await api("/api/me/requests", { token }));
+      const list = await api("/api/me/requests", { token, timeoutMs: 15000 });
+      setItems(list);
       setError("");
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
+    // Badges de chat en paralelo; no deben dejar la pantalla en "Cargando..."
+    loadUnread();
   }
 
   useEffect(() => {
     load();
-  }, []);
+    const timer = window.setInterval(loadUnread, 10000);
+    window.addEventListener("agrimarket:chat-changed", loadUnread);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("agrimarket:chat-changed", loadUnread);
+    };
+  }, [token]);
 
   async function setStatus(id, status) {
     setError("");
@@ -79,6 +104,7 @@ export default function Requests() {
         <div className="stack">
           {items.map((r) => {
             const status = r.status === "accepted" ? "pending_delivery" : r.status;
+            const unread = unreadByRequest[r.id] || 0;
             return (
               <article key={r.id} className="card request-card">
                 <div className="request-head">
@@ -134,7 +160,14 @@ export default function Requests() {
                       onClick={() => setChatRequest(r)}
                     >
                       Chat
-                      <span className="soon-pill">Pronto</span>
+                      {unread > 0 && (
+                        <span
+                          className="notif-badge chat-unread-badge"
+                          aria-label={`${unread} mensajes sin leer`}
+                        >
+                          {unread > 9 ? "9+" : unread}
+                        </span>
+                      )}
                     </button>
                   )}
                 </div>
@@ -144,15 +177,32 @@ export default function Requests() {
         </div>
       )}
 
-      <ComingSoonChat
+      <RequestChat
         open={Boolean(chatRequest)}
-        onClose={() => setChatRequest(null)}
+        onClose={() => {
+          setChatRequest(null);
+          loadUnread();
+          window.dispatchEvent(new Event("agrimarket:chat-changed"));
+        }}
+        request={chatRequest}
         counterpartName={
           user.role === "producer"
             ? chatRequest?.consumerName
             : chatRequest?.producerName || "productor"
         }
         productName={chatRequest?.productName || ""}
+        token={token}
+        currentUserId={user.id}
+        onRead={() => {
+          if (chatRequest?.id) {
+            setUnreadByRequest((prev) => {
+              const next = { ...prev };
+              delete next[chatRequest.id];
+              return next;
+            });
+          }
+          window.dispatchEvent(new Event("agrimarket:chat-changed"));
+        }}
       />
 
       {!loading && !items.length && (

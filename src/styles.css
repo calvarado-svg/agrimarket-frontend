@@ -618,19 +618,12 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  position: relative;
 }
 
-.soon-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.12rem 0.4rem;
-  border-radius: 999px;
-  background: #1d4f91;
-  color: #fff;
-  font-size: 0.65rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+.chat-unread-badge {
+  position: static;
+  margin-left: 0.1rem;
 }
 
 .chat-backdrop {
@@ -654,6 +647,10 @@ button:disabled {
   box-shadow: 0 20px 50px rgba(20, 36, 28, 0.22);
   overflow: hidden;
   animation: rise 0.25s ease both;
+}
+
+.chat-panel-live {
+  grid-template-rows: auto 1fr auto auto;
 }
 
 .chat-header {
@@ -700,8 +697,12 @@ button:disabled {
   gap: 0.65rem;
   align-content: start;
   overflow: auto;
-  opacity: 0.72;
-  filter: grayscale(0.15);
+  min-height: 220px;
+}
+
+.chat-panel-live .chat-messages {
+  opacity: 1;
+  filter: none;
 }
 
 .chat-bubble {
@@ -733,6 +734,25 @@ button:disabled {
   font-size: 0.78rem;
   font-weight: 600;
   padding: 0.2rem;
+}
+
+.chat-sender {
+  font-size: 0.72rem;
+  font-weight: 700;
+  opacity: 0.75;
+  margin-bottom: 0.2rem;
+}
+
+.chat-time {
+  margin-top: 0.3rem;
+  font-size: 0.68rem;
+  opacity: 0.7;
+  text-align: right;
+}
+
+.chat-error {
+  margin: 0 1rem 0.4rem;
+  font-size: 0.86rem;
 }
 
 .chat-compose {
